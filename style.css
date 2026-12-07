@@ -49,3 +49,5 @@ summary{cursor:pointer;color:var(--blue)}
 .journal-views [aria-pressed=true]{background:var(--blue);color:white}
 #archive-action{margin-top:.55rem}
 #archive-status,#empty-view{font-size:.875rem;color:var(--muted)}
+
+.app-credit{max-width:44rem;margin:0 auto;padding:.25rem 1rem 1.25rem;color:var(--muted);font-size:.875rem;text-align:center}
