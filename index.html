@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#142a3b">
+<title>Сварочный журнал</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="stylesheet" href="./style.css">
+<script defer src="./journal.js"></script>
+<script defer src="./xlsx.js"></script>
+<script defer src="./app.js"></script>
+</head>
+<body>
+<header><div><strong>Сварочный журнал</strong><span id="connection"></span></div></header>
+<main>
+<section class="intro">
+<p class="label">Журнал пилота</p><h1>26118 <span>/</span> 01</h1>
+<div class="progress"><span id="count"></span><progress id="progress" max="34"></progress></div>
+<p id="offline" role="status">Подготовка работы без связи…</p>
+<details>
+<summary>Настройка синхронизации</summary>
+<form id="sync-config">
+<label>Адрес Apps Script<input name="url" type="url" required placeholder="https://script.google.com/…/exec"></label>
+<label>Ключ подключения<input name="secret" type="password" required autocomplete="off"></label>
+<button type="submit">Подключить</button>
+</form>
+</details>
+<p id="sync-status" role="status"></p>
+<button id="sync-now" type="button" class="quiet">Синхронизировать</button>
+</section>
+<section aria-labelledby="weld-title">
+<div class="section-title"><h2 id="weld-title">Швы</h2><button type="button" class="quiet" id="all">Выбрать все</button></div>
+<p class="hint">Отметьте швы с одинаковыми данными для группового ввода.</p>
+<div id="welds"></div>
+</section>
+<div class="actions">
+<button id="edit" type="button" disabled>Заполнить выбранные</button>
+<label>Копия журнала для выгрузки (.xlsx)<input type="file" id="template" accept=".xlsx"></label>
+<button id="export" class="secondary" type="button" disabled>Скачать Excel</button>
+<p id="feedback" role="status"></p>
+</div>
+</main>
+<dialog id="editor">
+<form id="form">
+<h2 id="form-title">Данные сварки</h2>
+<p id="selection" class="hint"></p>
+<label>Клеймо сварщика<input name="stamp" required maxlength="60" placeholder="Например, M-01"></label>
+
+<label>Дата сварки<input name="date" type="date" min="1900-03-01" max="9999-12-31" required></label>
+<p class="hint" id="replace"></p>
+<div class="form-actions"><button type="button" class="secondary" id="cancel">Отмена</button><button type="submit">Сохранить</button></div>
+<p id="form-error" role="alert"></p>
+</form>
+</dialog>
+</body>
+</html>
