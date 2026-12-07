@@ -1,4 +1,4 @@
-const CACHE = "weld-journal-26118-v1";
+const CACHE = "weld-journal-26118-v2";
 const ROOT = new URL("./", self.location);
 const files = ["./", "index.html", "style.css", "app.js", "journal.js", "xlsx.js",
   "manifest.webmanifest", "icon-192.png", "icon-512.png"];

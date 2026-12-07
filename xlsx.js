@@ -57,7 +57,7 @@ function zipWorkbook(parts) {
   return new Blob([...local, ...directory, end.buffer], {type: xlsxType});
 }
 
-async function workbookFor(records, file) {
+async function inspectWorkbook(file) {
   const parts = await readWorkbook(file);
   const book = parsePart(parts, "xl/workbook.xml");
   const uses1904 = ["1", "true"].includes(elements(book, "workbookPr")[0]?.getAttribute("date1904"));
@@ -77,10 +77,25 @@ async function workbookFor(records, file) {
     if (cell?.getAttribute("t") === "inlineStr") return textOf(cell);
     return value;
   }
-  if (!/^26118[./-]01$/.test(valueAt("C4")?.trim()) ||
-      welds.some(({id, row}) => valueAt("A" + row)?.trim() !== id)) {
-    throw new Error("Выберите копию журнала 26118-01 с исходным порядком швов.");
+  const project = /^(\d{5})[./-](\d{2})$/.exec(valueAt("C4")?.trim());
+  if (!project) throw new Error("В C4 ожидается номер проекта и дробь, например 26118/02.");
+  const welds = elements(doc, "row").map(item => {
+    const row = Number(item.getAttribute("r"));
+    return {row, id: valueAt("A" + row)?.trim()};
+  }).filter(item => item.row > 7 && /^W\d+(?:\.\d+)*$/.test(item.id));
+  if (!welds.length || welds.length > 300 || new Set(welds.map(item => item.id)).size !== welds.length) {
+    throw new Error("На листе WJ должно быть от 1 до 300 швов с уникальными номерами.");
   }
+  return {project: project[1] + "-" + project[2], welds, parts, path, doc, uses1904};
+}
+
+function sameWelds(left, right) {
+  return left.length === right.length && left.every(({id, row}, i) =>
+    id === right[i].id && row === right[i].row);
+}
+
+function workbookFor(records, template) {
+  const {welds, parts, path, doc, uses1904} = template;
   for (const {id, row} of welds) {
     const record = records[id];
     if (!record) continue;

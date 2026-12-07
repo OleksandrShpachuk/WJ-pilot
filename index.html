@@ -15,7 +15,15 @@
 <header><div><strong>Сварочный журнал</strong><span id="connection"></span></div></header>
 <main>
 <section class="intro">
-<p class="label">Журнал пилота</p><h1>26118 <span>/</span> 01</h1>
+<h1>Журналы</h1>
+<label for="journal">Проект и дробь</label>
+<select id="journal"></select>
+<details>
+<summary>Добавить журнал или выбрать файл для выгрузки</summary>
+<label>Книга Excel (.xlsx)<input type="file" id="template" accept=".xlsx"></label>
+<button id="register" type="button" disabled>Добавить в общий список</button>
+<p id="template-status" role="status"></p>
+</details>
 <div class="progress"><span id="count"></span><progress id="progress" max="34"></progress></div>
 <p id="offline" role="status">Подготовка работы без связи…</p>
 <details>
@@ -36,7 +44,6 @@
 </section>
 <div class="actions">
 <button id="edit" type="button" disabled>Заполнить выбранные</button>
-<label>Копия журнала для выгрузки (.xlsx)<input type="file" id="template" accept=".xlsx"></label>
 <button id="export" class="secondary" type="button" disabled>Скачать Excel</button>
 <p id="feedback" role="status"></p>
 </div>

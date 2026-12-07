@@ -42,3 +42,6 @@ summary{cursor:pointer;color:var(--blue)}
 #sync-status{font-size:.875rem;margin:.5rem 0 0;color:var(--muted)}
 .actions>label{grid-column:1/-1;display:grid;gap:.3rem;font-size:.875rem}
 .actions input{max-width:100%;font:inherit}
+#journal{display:block;width:100%;margin-top:.25rem;padding:.45rem .6rem;border:1px solid #829aaa;border-radius:7px;min-height:44px;background:white;color:inherit;font:inherit}
+#template{display:block;max-width:100%;margin:.3rem 0 .65rem;font:inherit}
+#template-status{font-size:.875rem;color:var(--muted);margin:.35rem 0 0}
