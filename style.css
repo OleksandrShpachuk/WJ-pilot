@@ -45,3 +45,7 @@ summary{cursor:pointer;color:var(--blue)}
 #journal{display:block;width:100%;margin-top:.25rem;padding:.45rem .6rem;border:1px solid #829aaa;border-radius:7px;min-height:44px;background:white;color:inherit;font:inherit}
 #template{display:block;max-width:100%;margin:.3rem 0 .65rem;font:inherit}
 #template-status{font-size:.875rem;color:var(--muted);margin:.35rem 0 0}
+.journal-views{display:flex;gap:.45rem;margin-bottom:.75rem}
+.journal-views [aria-pressed=true]{background:var(--blue);color:white}
+#archive-action{margin-top:.55rem}
+#archive-status,#empty-view{font-size:.875rem;color:var(--muted)}

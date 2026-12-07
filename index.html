@@ -16,8 +16,15 @@
 <main>
 <section class="intro">
 <h1>Журналы</h1>
+<div class="journal-views" aria-label="Список журналов">
+<button type="button" class="secondary" id="active-view" aria-pressed="true">Активные</button>
+<button type="button" class="secondary" id="archive-view" aria-pressed="false">Архив</button>
+</div>
+<p id="empty-view" role="status" hidden></p>
 <label for="journal">Проект и дробь</label>
 <select id="journal"></select>
+<button type="button" id="archive-action" class="secondary" hidden>В архив</button>
+<p id="archive-status" role="status" hidden></p>
 <details>
 <summary>Добавить журнал или выбрать файл для выгрузки</summary>
 <label>Книга Excel (.xlsx)<input type="file" id="template" accept=".xlsx"></label>

@@ -5,14 +5,20 @@ const key = "weld-journal:26118/01:sync-v1";
 const LEGACY = "26118-01";
 const stateKey = project => project === LEGACY ? key : "weld-journal:" + project + ":sync-v2";
 const catalogKey = key + ":catalog";
+const archiveKey = key + ":archived";
 const journal = find("journal");
 const checks = new Map();
 let project = LEGACY;
 let catalog = {[LEGACY]: legacyWelds};
 let welds = legacyWelds;
 let template = null;
+let archived = new Set();
+let archiveSupported = false;
+let archiveView = false;
+let moving = false;
 try {
   Object.assign(catalog, JSON.parse(localStorage.getItem(catalogKey) || "{}"));
+  archived = new Set(JSON.parse(localStorage.getItem(archiveKey) || "[]"));
 } catch {
   // The legacy journal remains available if the cached catalog cannot be read.
 }
@@ -27,7 +33,7 @@ let editing = [];
 
 function load() {
   try {
-    state = JSON.parse(localStorage.getItem(stateKey(project)) || '{"records":{},"pending":[]}');
+    state = project ? stored(project) : {records: {}, pending: []};
     records = {...state.records};
     for (const {weld, stamp, date} of state.pending) records[weld] = {stamp, date};
     return true;
@@ -46,13 +52,23 @@ try {
 
 const rows = new Map();
 function showCatalog() {
-  journal.replaceChildren(...Object.keys(catalog).sort().map(id => new Option(id, id)));
-  journal.value = project;
+  const ids = Object.keys(catalog).filter(id => archived.has(id) === archiveView).sort();
+  const next = ids.includes(project) ? project : ids[0] ?? null;
+  journal.replaceChildren(...ids.map(id => new Option(id, id)));
+  journal.disabled = !next;
+  journal.value = next ?? "";
+  find("active-view").setAttribute("aria-pressed", String(!archiveView));
+  find("archive-view").setAttribute("aria-pressed", String(archiveView));
+  const empty = find("empty-view");
+  empty.hidden = Boolean(next);
+  empty.textContent = archiveView ? "Архив пуст." : "Активных журналов пока нет.";
+  if (next !== project) showJournal(next);
 }
 
 function showJournal(id) {
+  if (editor.open && id !== project) editor.close();
   project = id;
-  welds = catalog[id];
+  welds = catalog[id] ?? [];
   records = {};
   state = {records: {}, pending: []};
   load();
@@ -81,6 +97,16 @@ function showJournal(id) {
   update();
 }
 
+function selectView(next) {
+  archiveView = next;
+  showCatalog();
+  update();
+  synchronize();
+}
+
+find("active-view").onclick = () => selectView(false);
+find("archive-view").onclick = () => selectView(true);
+
 journal.onchange = () => {
   find("feedback").textContent = "";
   showJournal(journal.value);
@@ -96,8 +122,15 @@ function update() {
   const done = welds.filter(({id}) => records[id]).length;
   find("count").textContent = "Заполнено " + done + " из " + welds.length;
   find("progress").value = done;
-  find("progress").max = welds.length;
-  find("edit").disabled = selection === 0;
+  find("progress").max = welds.length || 1;
+  const isArchived = archived.has(project);
+  const move = find("archive-action");
+  move.hidden = !project || !archiveSupported;
+  move.textContent = isArchived ? "Вернуть в работу" : "В архив";
+  move.disabled = syncing || moving || !config || !navigator.onLine || state.pending.length > 0;
+  find("edit").disabled = selection === 0 || !project || isArchived;
+  find("all").disabled = !project || isArchived;
+  for (const checkbox of checks.values()) checkbox.disabled = isArchived;
   find("edit").textContent = selection ? "Заполнить (" + selection + ")" : "Заполнить выбранные";
   const matches = template && template.project === project && sameWelds(welds, template.welds);
   find("export").disabled = done === 0 || !matches || state.pending.length > 0;
@@ -118,7 +151,7 @@ find("all").onclick = () => {
 };
 
 find("edit").onclick = () => {
-  if (!load()) return;
+  if (!project || archived.has(project) || !load()) return;
   editing = selected();
   form.reset();
   const existing = editing.length === 1 ? records[editing[0]] : null;
@@ -134,6 +167,10 @@ find("edit").onclick = () => {
 find("cancel").onclick = () => editor.close();
 form.onsubmit = event => {
   event.preventDefault();
+  if (!project || archived.has(project)) {
+    find("form-error").textContent = "Журнал в архиве. Верните его в работу для изменения.";
+    return;
+  }
   const data = new FormData(form);
   const record = {
     stamp: data.get("stamp").trim(),
@@ -180,6 +217,7 @@ find("template").onchange = async event => {
     }
     template = parsed;
     if (catalog[parsed.project]) {
+      archiveView = archived.has(parsed.project);
       showJournal(parsed.project);
       showCatalog();
     }
@@ -201,8 +239,9 @@ find("register").onclick = async () => {
     if (!catalog[selectedTemplate.project]) throw new Error("Обновите развёртывание Apps Script.");
     showCatalog();
     if (template === selectedTemplate) {
-      journal.value = selectedTemplate.project;
+      archiveView = false;
       showJournal(selectedTemplate.project);
+      showCatalog();
       status.textContent = selectedTemplate.project + " добавлен в общий список.";
     }
     synchronize();
@@ -288,10 +327,10 @@ find("sync-config").onsubmit = event => {
   }
 };
 
-async function requestJournal(connection, id, changes, register) {
+async function requestJournal(connection, id, changes, register, archived) {
   const response = await fetch(connection.url, {
     method: "POST",
-    body: JSON.stringify({project: id, key: connection.secret, changes, register}),
+    body: JSON.stringify({project: id, key: connection.secret, changes, register, archived}),
     cache: "no-store",
     signal: AbortSignal.timeout(25000)
   });
@@ -306,6 +345,11 @@ async function requestJournal(connection, id, changes, register) {
 function saveCatalog(result) {
   if (!Array.isArray(result.journals)) return;
   for (const item of result.journals) catalog[item.project] = item.welds;
+  if (Array.isArray(result.archived)) {
+    archiveSupported = true;
+    archived = new Set(result.archived);
+    localStorage.setItem(archiveKey, JSON.stringify(result.archived));
+  }
   const { [LEGACY]: legacy, ...registered } = catalog;
   localStorage.setItem(catalogKey, JSON.stringify(registered));
   showCatalog();
@@ -317,7 +361,7 @@ function stored(id) {
 
 async function synchronize() {
   const status = find("sync-status");
-  if (syncing) {
+  if (syncing || moving) {
     repeatSync = true;
     return;
   }
@@ -327,7 +371,8 @@ async function synchronize() {
     return;
   }
   syncing = true;
-  const active = project;
+  const active = project ?? LEGACY;
+  update();
   try {
     const connection = config;
     const queued = Object.keys(catalog).filter(id => id !== active && stored(id).pending.length);
@@ -349,12 +394,39 @@ async function synchronize() {
     status.textContent = "Синхронизация не завершена. " + error.message;
   } finally {
     syncing = false;
+    update();
     if (repeatSync) {
       repeatSync = false;
       synchronize();
     }
   }
 }
+
+find("archive-action").onclick = async () => {
+  const id = project;
+  if (!id || !config || syncing || moving || !load() || state.pending.length) return;
+  const target = !archived.has(id);
+  if (!window.confirm(target ? "Перенести " + id + " в общий архив?" : "Вернуть " + id + " в работу?")) return;
+  const status = find("archive-status");
+  status.hidden = false;
+  status.textContent = "Сохранение…";
+  moving = true;
+  update();
+  try {
+    const result = await requestJournal(config, id, [], undefined, target);
+    if (!Array.isArray(result.archived) || result.archived.includes(id) !== target) {
+      throw new Error("Сервер не подтвердил изменение архива.");
+    }
+    saveCatalog(result);
+    status.textContent = target ? id + " перенесён в архив." : id + " возвращён в работу.";
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    moving = false;
+    update();
+    synchronize();
+  }
+};
 
 find("sync-now").onclick = synchronize;
 window.addEventListener("offline", synchronize);
