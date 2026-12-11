@@ -60,3 +60,7 @@ summary{cursor:pointer;color:var(--blue)}
 #map-download{padding:.35rem;color:var(--blue)}
 #map-pages{flex:1;overflow:auto;min-height:0;background:#eef3f6}
 #map-pages canvas{display:block;margin:0 auto .65rem;background:white}
+
+#map-list{list-style:none;padding:0;margin:.4rem 0}
+#map-list li{display:flex;align-items:center;gap:.45rem;margin:.35rem 0}
+#map-list .map-name{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}

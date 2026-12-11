@@ -25,12 +25,13 @@
 <label for="journal">Проект и дробь</label>
 <select id="journal"></select>
 <section id="map-panel" hidden aria-label="Карта швов">
-<button type="button" class="secondary" id="map-open" disabled>Карта швов</button>
+<h2>Карты швов</h2>
+<ul id="map-list"></ul>
 <p id="map-status" role="status"></p>
 <details id="map-upload-panel">
-<summary>Прикрепить или заменить PDF</summary>
-<label for="map-file">Файл карты (PDF, до 5 МБ)</label>
-<input id="map-file" type="file" accept=".pdf,application/pdf">
+<summary>Добавить карты PDF</summary>
+<label for="map-file">Файлы PDF (до 5 МБ каждый)</label>
+<input id="map-file" type="file" multiple accept=".pdf,application/pdf">
 <button type="button" id="map-upload" disabled>Прикрепить</button>
 </details>
 </section>
@@ -66,7 +67,7 @@
 <p id="feedback" role="status"></p>
 </div>
 </main>
-<footer class="app-credit">Разработано Oleksandr Shpachuk · v0.5.1</footer>
+<footer class="app-credit">Разработано Oleksandr Shpachuk · v0.5.2</footer>
 <dialog id="map-viewer">
 <header class="map-toolbar">
 <button type="button" class="secondary" id="map-close">Закрыть</button>
