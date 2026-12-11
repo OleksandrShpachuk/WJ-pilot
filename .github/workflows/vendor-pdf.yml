@@ -1,0 +1,38 @@
+name: Vendor PDF.js Legacy
+on:
+  push:
+    branches: ['fix/pdf-viewer-v0.5.1']
+    paths: ['.github/workflows/vendor-pdf.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  vendor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch pinned upstream package
+        run: |
+          set -eu
+          tmp=$(mktemp -d)
+          npm pack pdfjs-dist@5.6.205 --pack-destination "$tmp" --ignore-scripts
+          tar -xzf "$tmp/pdfjs-dist-5.6.205.tgz" -C "$tmp"
+          mkdir -p vendor/pdfjs-5.6.205
+          cp "$tmp/package/legacy/build/pdf.min.mjs" "$tmp/package/legacy/build/pdf.worker.min.mjs" "$tmp/package/LICENSE" vendor/pdfjs-5.6.205/
+          for d in cmaps standard_fonts wasm iccs; do
+            if [ -d "$tmp/package/$d" ]; then cp -r "$tmp/package/$d" vendor/pdfjs-5.6.205/; fi
+          done
+          node --input-type=module -e 'import fs from "node:fs";const dir="vendor/pdfjs-5.6.205";const files=fs.readdirSync(dir,{recursive:true}).map(p=>dir+"/"+p).filter(p=>fs.statSync(p).isFile()).sort();fs.writeFileSync("pdf-assets.js","const PDF_ASSETS = "+JSON.stringify(files)+";\n");'
+          node --check vendor/pdfjs-5.6.205/pdf.min.mjs
+          node --check vendor/pdfjs-5.6.205/pdf.worker.min.mjs
+      - name: Commit vendored assets to fix branch
+        if: github.ref == 'refs/heads/fix/pdf-viewer-v0.5.1'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vendor/pdfjs-5.6.205 pdf-assets.js
+          git commit -m "Vendor pinned PDF.js Legacy and offline resources"
+          git push origin HEAD:refs/heads/fix/pdf-viewer-v0.5.1

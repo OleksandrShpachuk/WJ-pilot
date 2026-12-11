@@ -8,7 +8,7 @@
   const pages = find("map-pages");
   const renderStatus = find("map-render-status");
   const download = find("map-download");
-  const root = "https://cdn.jsdelivr.net/npm/pdfjs-dist@5.6.205/build/";
+  const root = new URL("./vendor/pdfjs-5.6.205/", document.baseURI).href;
   const pdfModule = root + "pdf.min.mjs";
   const pdfWorker = root + "pdf.worker.min.mjs";
   let dbPromise;
@@ -45,11 +45,9 @@
   }
 
   async function prepareRenderer() {
-    const cache = await caches.open("weld-map-pdfjs-5.6.205");
-    const urls = [pdfModule, pdfWorker];
-    const missing = (await Promise.all(urls.map(async url => await cache.match(url) ? null : url))).filter(Boolean);
-    if (missing.length && navigator.onLine) await cache.addAll(missing);
-    return missing.length === 0 || navigator.onLine;
+    const pdfjs = await import(pdfModule);
+    pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker;
+    return pdfjs;
   }
 
   async function mapRequest(connection, id, fields) {
@@ -71,7 +69,7 @@
     find("map-upload-panel").hidden = !project || archived.has(project);
     find("map-upload").disabled = !canUpload || !fileInput.files.length || !navigator.onLine || archived.has(project);
     status.textContent = message || (current
-      ? current.name + (rendererReady ? " · Доступна без связи" : " · PDF сохранён на устройстве")
+      ? current.name + (rendererReady ? " · PDF и просмотрщик загружены" : " · PDF сохранён на устройстве")
       : "Карта не прикреплена.");
   }
 
@@ -99,7 +97,7 @@
       if (sequence !== generation) return;
       current = saved;
       if (saved) {
-        const ready = await prepareRenderer().catch(() => false);
+        const ready = Boolean(await prepareRenderer().catch(() => false));
         if (sequence !== generation) return;
         rendererReady = ready;
         showMap();
@@ -125,7 +123,7 @@
       }
       if (sequence !== generation) return;
       current = saved;
-      const ready = saved ? await prepareRenderer().catch(() => false) : false;
+      const ready = saved ? Boolean(await prepareRenderer().catch(() => false)) : false;
       if (sequence !== generation) return;
       rendererReady = ready;
       canUpload = true;
@@ -196,8 +194,9 @@
         await page.render({canvas, viewport}).promise;
       }
       if (currentPdf === pdf && scale === zoom) renderStatus.textContent = "";
-    }).catch(() => {
-      if (currentPdf === pdf && viewer.open) renderStatus.textContent = "Не удалось показать PDF. Можно скачать файл.";
+    }).catch(error => {
+      console.error("Weld map rendering", error);
+      if (currentPdf === pdf && viewer.open) renderStatus.textContent = "Ошибка отображения: " + (error?.message || String(error)) + ". Можно скачать файл.";
     });
   }
 
@@ -212,20 +211,26 @@
     download.href = objectUrl;
     download.download = saved.name;
     viewer.showModal();
+    let stage = "загрузка библиотеки";
     try {
-      if (!await prepareRenderer()) throw new Error("Просмотрщик ещё не загружен.");
-      const pdfjs = await import(pdfModule);
-      pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker;
-      const pdf = await pdfjs.getDocument({data: await saved.file.arrayBuffer(), isEvalSupported: false, useSystemFonts: true}).promise;
+      const pdfjs = await prepareRenderer();
+      stage = "открытие PDF / запуск worker";
+      const pdf = await pdfjs.getDocument({
+        data: await saved.file.arrayBuffer(), isEvalSupported: false, useSystemFonts: true,
+        cMapUrl: root + "cmaps/", cMapPacked: true,
+        standardFontDataUrl: root + "standard_fonts/",
+        wasmUrl: root + "wasm/", iccUrl: root + "iccs/"
+      }).promise;
       if (objectUrl !== openedUrl || !viewer.open) {
         await pdf.destroy();
         return;
       }
       currentPdf = pdf;
       renderPages(pdf);
-    } catch {
+    } catch (error) {
+      console.error("Weld map PDF", stage, error);
       if (viewer.open && objectUrl === openedUrl) {
-        renderStatus.textContent = "Просмотрщик недоступен. Сохранённый PDF можно скачать.";
+        renderStatus.textContent = "Ошибка (" + stage + "): " + (error?.message || String(error)) + ". PDF можно скачать.";
       }
     }
   };
