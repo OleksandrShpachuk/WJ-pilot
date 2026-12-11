@@ -95,6 +95,7 @@ function showJournal(id) {
     rows.set(id, {badge, values});
   }
   update();
+  window.dispatchEvent(new Event("weld-map-context"));
 }
 
 function selectView(next) {
@@ -319,6 +320,7 @@ find("sync-config").onsubmit = event => {
   try {
     localStorage.setItem(key + ":config", JSON.stringify(candidate));
     config = candidate;
+    window.dispatchEvent(new Event("weld-map-context"));
     update();
     event.currentTarget.reset();
     synchronize();
