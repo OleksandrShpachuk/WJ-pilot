@@ -1,4 +1,4 @@
-const CACHE = "weld-journal-26118-v0.5.3";
+const CACHE = "weld-journal-26118-v0.5.4";
 importScripts("./pdf-assets.js");
 const ROOT = new URL("./", self.location);
 const files = ["./", "index.html", "style.css", "app.js", "weld-map.js", "journal.js", "xlsx.js",

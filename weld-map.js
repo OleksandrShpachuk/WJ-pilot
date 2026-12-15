@@ -64,6 +64,8 @@
     return result;
   }
 
+  let canReplace = false;
+
   function showMaps(message = "") {
     const canEdit = canUpload && navigator.onLine && !archived.has(project) && !mutating;
     find("map-upload-panel").hidden = !project || archived.has(project);
@@ -85,6 +87,32 @@
         remove.setAttribute("aria-label", "Удалить " + saved.name);
         remove.onclick = () => removeMap(saved);
         row.append(remove);
+        if (canReplace) {
+          const replace = document.createElement("button");
+          replace.type = "button";
+          replace.className = "quiet";
+          replace.textContent = "Заменить";
+          replace.setAttribute("aria-label", "Заменить " + saved.name);
+          replace.onclick = () => {
+            const picker = document.createElement("input");
+            picker.type = "file";
+            picker.accept = ".pdf,application/pdf";
+            picker.onchange = () => {
+              const file = picker.files[0];
+              if (file && current.includes(saved) &&
+                  confirm("Заменить «" + saved.name + "» на «" + file.name + "»?")) {
+                changeMaps(async (connection, id) => {
+                  await uploadMap(connection, id, file, {
+                    mapAction: "replace", mapId: saved.id, expectedRevision: saved.revision
+                  });
+                  return "Новая ревизия сохранена на сервере.";
+                });
+              }
+            };
+            picker.click();
+          };
+          row.append(replace);
+        }
       }
       return row;
     }));
@@ -134,11 +162,13 @@
       const maps = result.maps.map(map => ({
         ...map, file: previous.find(item => item.revision === map.revision)?.file
       }));
-      current = maps;
-      await cacheMap(key, maps);
+      const available = maps.map(map => map.file ? map :
+        previous.find(item => item.id === map.id && item.file) ?? map);
+      current = available;
+      await cacheMap(key, available);
       if (sequence !== generation) return;
       showMaps();
-      for (const map of maps) {
+      for (const [index, map] of maps.entries()) {
         if (sequence !== generation) return;
         if (map.file) continue;
         const {map: remote} = await mapRequest(connection, id, {mapAction: "get", mapId: map.id});
@@ -147,12 +177,19 @@
           throw new Error("Список карт изменился. Синхронизируйте журнал ещё раз.");
         }
         map.file = new Blob([Uint8Array.from(atob(remote.data), char => char.charCodeAt(0))], {type: "application/pdf"});
-        await cacheMap(key, maps);
+        const completed = available.slice();
+        completed[index] = map;
+        await cacheMap(key, completed);
+        if (sequence !== generation) return;
+        available[index] = map;
+        current = available;
+        showMaps();
       }
       const readyAfterDownload = maps.length ? Boolean(await prepareRenderer().catch(() => false)) : false;
       if (sequence !== generation) return;
       rendererReady = readyAfterDownload;
       canUpload = true;
+      canReplace = result.replaceSupported === true;
       showMaps();
     } catch (error) {
       if (sequence === generation) showMaps(error.message);
@@ -192,6 +229,21 @@
     });
   }
 
+  async function uploadMap(connection, id, file, action) {
+    if (!/\.pdf$/i.test(file.name) || file.name.length > 150 || file.size > 5 * 1024 * 1024 ||
+        await file.slice(0, 5).text() !== "%PDF-") {
+      throw new Error("Нужен корректный PDF до 5 МБ.");
+    }
+    const data = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(",", 2)[1]);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+    const {map} = await mapRequest(connection, id, {...action, name: file.name, data});
+    if (!map?.id) throw new Error("Сервер не подтвердил загрузку.");
+  }
+
   fileInput.onchange = () => showMaps();
   find("map-upload").onclick = async () => {
     const files = Array.from(fileInput.files);
@@ -200,18 +252,7 @@
       const errors = [];
       for (const file of files) {
         try {
-          if (!/\.pdf$/i.test(file.name) || file.name.length > 150 || file.size > 5 * 1024 * 1024 ||
-              await file.slice(0, 5).text() !== "%PDF-") {
-            throw new Error("Нужен корректный PDF до 5 МБ.");
-          }
-          const data = await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result.split(",", 2)[1]);
-            reader.onerror = () => reject(reader.error);
-            reader.readAsDataURL(file);
-          });
-          const {map} = await mapRequest(connection, id, {mapAction: "add", name: file.name, data});
-          if (!map?.id) throw new Error("Сервер не подтвердил загрузку.");
+          await uploadMap(connection, id, file, {mapAction: "add"});
         } catch (error) {
           errors.push(file.name + " — " + error.message);
         }
