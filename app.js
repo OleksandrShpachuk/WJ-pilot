@@ -16,6 +16,7 @@ let archived = new Set();
 let archiveSupported = false;
 let archiveView = false;
 let moving = false;
+let revisionSupported = false;
 try {
   Object.assign(catalog, JSON.parse(localStorage.getItem(catalogKey) || "{}"));
   archived = new Set(JSON.parse(localStorage.getItem(archiveKey) || "[]"));
@@ -135,7 +136,12 @@ function update() {
   find("edit").textContent = selection ? "Заполнить (" + selection + ")" : "Заполнить выбранные";
   const matches = template && template.project === project && sameWelds(welds, template.welds);
   find("export").disabled = done === 0 || !matches || state.pending.length > 0;
-  find("register").disabled = !template || !config || !navigator.onLine || Boolean(catalog[template.project]);
+  const register = find("register");
+  const existing = template && catalog[template.project];
+  register.textContent = existing ? "Обновить список швов" : "Добавить в общий список";
+  register.disabled = !template || !config || !navigator.onLine || syncing || moving ||
+    (existing && (matches || template.project !== project || isArchived || state.pending.length ||
+      !revisionSupported || !template.previous || !sameWelds(existing, template.previous)));
   find("all").textContent = selection === welds.length ? "Снять выбор" : "Выбрать все";
   for (const [id, {badge, values}] of rows) {
     const record = records[id];
@@ -214,7 +220,12 @@ find("template").onchange = async event => {
     const parsed = await inspectWorkbook(file);
     if (find("template").files[0] !== file) return;
     if (catalog[parsed.project] && !sameWelds(catalog[parsed.project], parsed.welds)) {
-      throw new Error("Список швов отличается от зарегистрированного журнала.");
+      parsed.previous = catalog[parsed.project];
+      const incoming = new Set(parsed.welds.map(w => w.id));
+      const missing = parsed.previous.filter(w => !incoming.has(w.id));
+      if (missing.length) throw new Error("Отсутствуют прежние швы: " + missing.map(w => w.id).join(", "));
+      const old = new Set(parsed.previous.map(w => w.id));
+      parsed.added = parsed.welds.filter(w => !old.has(w.id)).map(w => w.id);
     }
     template = parsed;
     if (catalog[parsed.project]) {
@@ -223,6 +234,10 @@ find("template").onchange = async event => {
       showCatalog();
     }
     status.textContent = parsed.project + " · " + parsed.welds.length + " швов";
+    if (parsed.previous) {
+      status.textContent += " · Новых швов — " + parsed.added.length + ". " + parsed.added.join(", ");
+      if (!revisionSupported) status.textContent += " Синхронизируйте журнал с обновлённым Apps Script v0.5.3.";
+    }
   } catch (error) {
     if (find("template").files[0] === file) status.textContent = error.message;
   }
@@ -233,9 +248,19 @@ find("register").onclick = async () => {
   const selectedTemplate = template;
   const status = find("template-status");
   if (!config || !selectedTemplate) return;
-  find("register").disabled = true;
+  const previous = selectedTemplate.previous;
+  if (find("register").disabled) return;
+  if (previous && !confirm(selectedTemplate.project + " · Обновить строки и добавить пустых швов — " +
+      selectedTemplate.added.length + "? Клейма и даты берутся из приложения.")) return;
+  moving = true;
+  update();
   try {
-    const result = await requestJournal(config, selectedTemplate.project, [], selectedTemplate.welds);
+    const result = await requestJournal(config, selectedTemplate.project, [], selectedTemplate.welds, undefined, previous);
+    const id = selectedTemplate.project;
+    if (previous && !result.journals?.some(item => item.project === id && sameWelds(item.welds, selectedTemplate.welds))) {
+      throw new Error("Сервер не подтвердил обновление.");
+    }
+    localStorage.setItem(stateKey(id), JSON.stringify({...stored(id), records: result.records}));
     saveCatalog(result);
     if (!catalog[selectedTemplate.project]) throw new Error("Обновите развёртывание Apps Script.");
     showCatalog();
@@ -243,11 +268,13 @@ find("register").onclick = async () => {
       archiveView = false;
       showJournal(selectedTemplate.project);
       showCatalog();
-      status.textContent = selectedTemplate.project + " добавлен в общий список.";
+      status.textContent = selectedTemplate.project + (previous ? " обновлён." : " добавлен в общий список.");
     }
-    synchronize();
   } catch (error) {
     status.textContent = error.message;
+  } finally {
+    moving = false;
+    synchronize();
   }
   update();
 };
@@ -256,7 +283,7 @@ find("export").onclick = async () => {
   if (!load() || state.pending.length || template?.project !== project ||
       !sameWelds(welds, template.welds)) return;
   try {
-    const url = URL.createObjectURL(workbookFor(records, template));
+    const url = URL.createObjectURL(workbookFor(records, template, welds));
     const link = document.createElement("a");
     link.href = url;
     link.download = project + "-WJ-filled.xlsx";
@@ -329,10 +356,10 @@ find("sync-config").onsubmit = event => {
   }
 };
 
-async function requestJournal(connection, id, changes, register, archived) {
+async function requestJournal(connection, id, changes, register, archived, previous) {
   const response = await fetch(connection.url, {
     method: "POST",
-    body: JSON.stringify({project: id, key: connection.secret, changes, register, archived}),
+    body: JSON.stringify({project: id, key: connection.secret, changes, register, archived, previous}),
     cache: "no-store",
     signal: AbortSignal.timeout(25000)
   });
@@ -352,8 +379,9 @@ function saveCatalog(result) {
     archived = new Set(result.archived);
     localStorage.setItem(archiveKey, JSON.stringify(result.archived));
   }
-  const { [LEGACY]: legacy, ...registered } = catalog;
-  localStorage.setItem(catalogKey, JSON.stringify(registered));
+  revisionSupported = Boolean(result.revisionSupported);
+  localStorage.setItem(catalogKey, JSON.stringify(catalog));
+  if (project && !sameWelds(welds, catalog[project])) showJournal(project);
   showCatalog();
 }
 

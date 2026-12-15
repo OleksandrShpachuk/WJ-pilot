@@ -94,11 +94,22 @@ function sameWelds(left, right) {
     id === right[i].id && row === right[i].row);
 }
 
-function workbookFor(records, template) {
+function workbookFor(records, template, catalogWelds = []) {
+  const added = new Set(catalogWelds.filter(w => w.added).map(w => w.id));
   const {welds, parts, path, doc, uses1904} = template;
   for (const {id, row} of welds) {
     const record = records[id];
-    if (!record) continue;
+    if (!record) {
+      if (!added.has(id)) continue;
+      for (const column of ["E", "G"]) {
+        const cell = doc.querySelector('c[r="' + column + row + '"]');
+        if (!cell) continue;
+        if (elements(cell, "f").length) throw new Error("Формула в " + column + row);
+        cell.removeAttribute("t");
+        cell.replaceChildren();
+      }
+      continue;
+    }
     for (const [column, value] of [["E", record.stamp], ["G", record.date]]) {
       const cell = ensureCell(doc, column, row);
       if (elements(cell, "f").length) throw new Error("В ячейке " + column + row + " находится формула.");
