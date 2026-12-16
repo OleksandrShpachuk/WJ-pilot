@@ -123,6 +123,7 @@ function update() {
   const selection = selected().length;
   const done = welds.filter(({id}) => records[id]).length;
   find("count").textContent = "Заполнено " + done + " из " + welds.length;
+  find("percent").textContent = welds.length ? Math.round(done * 100 / welds.length) + "%" : "—";
   find("progress").value = done;
   find("progress").max = welds.length || 1;
   const isArchived = archived.has(project);
@@ -133,7 +134,7 @@ function update() {
   find("edit").disabled = selection === 0 || !project || isArchived;
   find("all").disabled = !project || isArchived;
   for (const checkbox of checks.values()) checkbox.disabled = isArchived;
-  find("edit").textContent = selection ? "Заполнить (" + selection + ")" : "Заполнить выбранные";
+  find("edit").textContent = selection ? "Заполнить (" + selection + ")" : "Заполнить";
   const matches = template && template.project === project && sameWelds(welds, template.welds);
   find("export").disabled = done === 0 || !matches || state.pending.length > 0;
   const register = find("register");
@@ -145,8 +146,9 @@ function update() {
   find("all").textContent = selection === welds.length ? "Снять выбор" : "Выбрать все";
   for (const [id, {badge, values}] of rows) {
     const record = records[id];
-    badge.className = record ? "badge done" : "badge";
-    badge.textContent = state.pending.some(change => change.weld === id) ? "На устройстве" : record ? "В общем журнале" : "Пусто";
+    const pending = state.pending.some(change => change.weld === id);
+    badge.className = pending ? "badge pending" : record ? "badge done" : "badge";
+    badge.textContent = pending ? "На устройстве" : record ? "В общем журнале" : "Пусто";
     values.textContent = record ? [record.stamp, record.date.split("-").reverse().join(".")].join(" · ") : "";
   }
 }
@@ -165,6 +167,7 @@ find("edit").onclick = () => {
   if (existing) {
     for (const name of ["stamp", "date"]) form.elements[name].value = existing[name];
   }
+  find("form-title").textContent = editing.length > 1 ? "Групповой ввод" : "Данные сварки";
   find("selection").textContent = editing.join(", ");
   const filled = editing.filter(id => records[id]).length;
   find("replace").textContent = filled ? "Сохранение заменит данные в " + filled + " заполненных строках." : "";
@@ -298,6 +301,7 @@ find("export").onclick = async () => {
 };
 
 function connection() {
+  find("connection").classList.toggle("offline", !navigator.onLine);
   find("connection").textContent = navigator.onLine ? "В сети" : "Без связи";
   update();
 }

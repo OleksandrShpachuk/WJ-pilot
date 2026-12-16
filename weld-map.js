@@ -298,6 +298,7 @@
     const openedUrl = objectUrl;
     download.href = objectUrl;
     download.download = saved.name;
+    find("map-name").textContent = saved.name;
     viewer.showModal();
     let stage = "загрузка библиотеки";
     try {
